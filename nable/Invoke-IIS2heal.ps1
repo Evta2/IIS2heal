@@ -1,19 +1,20 @@
 <#
 .SYNOPSIS
     N-able launcher for IIS2heal: patches the December 2026 IIS flaws and rotates ASP.NET machine keys
-    automatically, but never restarts the server.
+    automatically. Restarts the server only with -RebootAfter true.
 
 .DESCRIPTION
     Add this script to N-central (Script/Software Repository) or N-sight RMM (Script Manager) and run it as a
     recurring task, for example nightly. Each run downloads Secure-IISServer.ps1 from the IIS2heal repository
     and runs it with:
-      RebootAfter = false   fixed: this launcher never restarts the server, and has no option to
+      RebootAfter = false   don't restart the server, unless -RebootAfter true is passed
       Apply       = true    rotate the machine keys without asking, once all fixes are in effect
       KeyMode     = Remove  unless -KeyMode Replace is passed
 
     So a server goes through these runs:
-      1. Installs the missing updates. Result WAITING_FOR_REBOOT (exit 2, shows as failed).
-      2. Someone restarts it, or your normal patch window does.
+      1. Installs the missing updates. Result WAITING_FOR_REBOOT (exit 2, shows as failed). With
+         -RebootAfter true it schedules the restart itself, 5 minutes later: RESTART_SCHEDULED (exit 0).
+      2. Someone restarts it, or your normal patch window does (or step 1 did, with -RebootAfter true).
       3. The next scheduled run finds all fixes in effect and rotates the keys. IIS stops and starts for a
          few seconds and everyone signed in to the sites is signed out. Result COMPLETE (exit 0).
       4. Every run after that: COMPLETE, nothing changed. The rotation script records that it ran and doesn't
@@ -29,7 +30,14 @@
     can be read by a custom service, an AMP or a remote registry query without opening the task output.
 
     Parameters are plain strings, so they work in the N-central and N-sight "command line parameters" box,
-    for example:  -KeyMode Replace   or   -Apply false
+    for example:  -RebootAfter true   or   -KeyMode Replace   or   -Apply false
+
+.PARAMETER RebootAfter
+    false (default): never restart the server; a server that needs one ends WAITING_FOR_REBOOT.
+    true: when an update needs a restart, restart 5 minutes later, with a warning to signed-in users
+    (cancel on the server with shutdown /a). Run the task again after the restart to rotate the keys.
+    It also restarts for a restart Windows already had pending, even from an unrelated update. Use it only in
+    a task that runs out of hours.
 
 .PARAMETER Apply
     true (default): rotate keys without asking. false: report only, and end with KEYS_TO_REVIEW where
@@ -44,11 +52,12 @@
     Don't leave this on in a recurring task: it would rotate, and sign everyone out, on every run.
 
 .NOTES
-    Version 1.0, 2026-12-11. Windows PowerShell 5.1, run as SYSTEM (the N-able agent's default) or administrator.
+    Version 1.1, 2026-12-11. 1.1: -RebootAfter true restarts the server when an update needs it. Windows PowerShell 5.1, run as SYSTEM (the N-able agent's default) or administrator.
     Set the task timeout to at least 120 minutes: one run can install the .NET and Windows updates.
     Anyone who can change the IIS2heal repository can run code as SYSTEM on every server this runs on.
 #>
 param(
+    [string]$RebootAfter = 'false',
     [string]$Apply   = 'true',
     [string]$KeyMode = 'Remove',
     [string]$Force   = ''
@@ -79,6 +88,7 @@ function Stop-Launcher {
     exit 4
 }
 
+if ($RebootAfter -notmatch '^(true|false)$')  { Stop-Launcher "RebootAfter must be true or false, not '$RebootAfter'" }
 if ($Apply -notmatch '^(true|false)$')        { Stop-Launcher "Apply must be true or false, not '$Apply'" }
 if ($KeyMode -notmatch '^(Remove|Replace)$')  { Stop-Launcher "KeyMode must be Remove or Replace, not '$KeyMode'" }
 if ($Force -and $Force -notmatch '^(true|false)$') { Stop-Launcher "Force must be true or false, not '$Force'" }
@@ -105,7 +115,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
 else                                                                              { $psExe = "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" }
 
 # The wrapper reads its options from environment variables. The child process inherits these.
-$env:RebootAfter = 'false'      # never restart the server; not a parameter on purpose
+$env:RebootAfter = $RebootAfter   # false unless the task passes -RebootAfter true
 $env:Apply       = $Apply
 $env:KeyMode     = $KeyMode
 if ($Force) { $env:Force = $Force } else { Remove-Item Env:\Force -ErrorAction SilentlyContinue }
