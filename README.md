@@ -103,7 +103,7 @@ Run the job again after each restart. To check servers without changing anything
 
 ## Running from N-able
 
-Use [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1). It downloads the wrapper and runs it with restarts turned off and key rotation turned on. It has no option to restart the server, so nobody can switch that on by accident.
+Use [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1). It downloads the wrapper and runs it with key rotation turned on. It doesn't restart the server unless you pass `-RebootAfter true`.
 
 1. Add the script to N-central's Script/Software Repository, or N-sight RMM's Script Manager, as a PowerShell script.
 2. Schedule it as a recurring task (nightly works) on your IIS servers, running as the agent's default account (SYSTEM), with a timeout of at least **120 minutes**.
@@ -111,18 +111,28 @@ Use [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1). It downloads the w
 
 | Parameter | Values | Default |
 |---|---|---|
+| `-RebootAfter` | `true` / `false` | `false`: never restart. `true` restarts 5 minutes after an update that needs it, with a warning to signed-in users. |
 | `-Apply` | `true` / `false` | `true`: rotate without asking. `false` reports only. |
 | `-KeyMode` | `Remove` / `Replace` | `Remove` |
 | `-Force` | `true` | Rotate again, or rotate on Server 2016/23H2. Don't leave it on in a recurring task, or it rotates every run. |
 
 What a server goes through:
 
-1. The first run installs the missing updates and ends `WAITING_FOR_REBOOT` (exit 2), which N-able shows as failed.
-2. The server restarts in your normal patch window, or someone restarts it.
+1. The first run installs the missing updates. Without `-RebootAfter true` it ends `WAITING_FOR_REBOOT` (exit 2), which N-able shows as failed. With it, the run schedules the restart and ends `RESTART_SCHEDULED` (exit 0).
+2. The server restarts: by itself with `-RebootAfter true`, otherwise in your normal patch window or by hand.
 3. The next run finds every fix in effect and rotates the keys. IIS stops and starts for a few seconds, and everyone signed in to the sites is signed out. The result is `COMPLETE`.
 4. Later runs end `COMPLETE` without changing anything. The rotation records that it ran, so it doesn't happen twice.
 
 Schedule the task out of hours. Step 3 bounces IIS on whichever run comes first after the restart.
+
+To get a server patched and rotated in one maintenance window, schedule two tasks the same night:
+
+- 22:00 with `-RebootAfter true`: installs the updates and restarts the server.
+- 02:00 with no parameters: rotates the keys once the server is back. If the server needed nothing at 22:00, this run just reports `COMPLETE`.
+
+`-RebootAfter true` restarts the server whenever Windows has a restart pending, even one left by an unrelated update, because the keys can't be rotated until it's done. Only use it in a task that runs out of hours.
+
+Leave at least 3 hours between them. One run can take up to 120 minutes, plus the restart. If the second run starts while the first is still going, it ends `ALREADY_RUNNING` and changes nothing. If the second run still finds a restart pending, for example because an update needed a second restart, it ends `WAITING_FOR_REBOOT`. Run the first task again on those servers.
 
 The exit codes are the wrapper's (see [Results](#results)), and the last `RESULT` line is also written to `HKLM\SOFTWARE\Axon\IIS2heal` (`LastResult`, `LastExitCode`, `LastRun`), so you can read it with a custom service or a registry query instead of opening each task's output.
 
