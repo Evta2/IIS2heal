@@ -54,7 +54,7 @@ param(
     [string]$Force   = ''
 )
 
-$Url = 'https://raw.githubusercontent.com/axoncs/IIS2heal/refs/heads/main/Secure-IISServer.ps1'
+$Url = 'https://raw.githubusercontent.com/Evta2/IIS2heal/refs/heads/main/Secure-IISServer.ps1'
 
 function Save-Result {
     param([string]$Line, [int]$Code)

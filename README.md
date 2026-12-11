@@ -13,11 +13,7 @@ PowerShell scripts that check and fix the three December 2026 IIS vulnerabilitie
 Open PowerShell **as administrator** on the server and run one of these:
 
 ```powershell
-# Short link (works from inside the US only)
-irm a.xon.ac/iis2heal | iex
-
-# Full address (works from anywhere)
-irm https://raw.githubusercontent.com/axoncs/IIS2heal/refs/heads/main/Secure-IISServer.ps1 | iex
+irm https://raw.githubusercontent.com/Evta2/IIS2heal/refs/heads/main/Secure-IISServer.ps1 | iex
 ```
 
 It asks two questions, so you don't need to set any variables:
@@ -31,22 +27,22 @@ Each step prints a timestamped status line, and its output shows as it runs. Ins
 
 The wrapper downloads the other scripts from this repository each time it runs. Each one also works on its own.
 
-| Script | Short link | What it does | Changes the server? |
-|---|---|---|---|
-| [`Secure-IISServer.ps1`](Secure-IISServer.ps1) | `a.xon.ac/iis2heal` | Wrapper: runs the steps below in order | Through the scripts below |
-| [`Verify-CVE-2026-142748.ps1`](Verify-CVE-2026-142748.ps1) | `a.xon.ac/check2026142748` | NemesIIS check: compares .NET Framework file versions on disk with the fixed builds | No |
-| [`Remediate-CVE-2026-142748.ps1`](Remediate-CVE-2026-142748.ps1) | `a.xon.ac/fix2026142748` | NemesIIS fix: downloads the right .NET MSUs from the Microsoft Update Catalog, checks their SHA-1 and installs them | Yes |
-| [`Verify-CVE-2026-145705.ps1`](Verify-CVE-2026-145705.ps1) | `a.xon.ac/check2026145705` | IIS2Bleed check: compares the OS build with the fixed build. Also reports whether IIS is installed, the HTTP/2 and HTTP/3 settings, and any explicit `machineKey` (values are never printed). | No |
-| [`Remediate-CVE-2026-145705.ps1`](Remediate-CVE-2026-145705.ps1) | `a.xon.ac/fix2026145705` | IIS2Bleed fix: downloads the December cumulative update from the Microsoft Update Catalog, checks its SHA-1 and installs it | Yes |
-| [`Verify-CVE-2026-105519.ps1`](Verify-CVE-2026-105519.ps1) | `a.xon.ac/check2026105519` | CVE-2026-105519 check: compares the OS build with the fixed build. Also lists the `web.config` files that turn on Forms authentication or set access rules (paths only). | No |
-| [`Remediate-CVE-2026-105519.ps1`](Remediate-CVE-2026-105519.ps1) | `a.xon.ac/fix2026105519` | CVE-2026-105519 fix: downloads the December 10 out-of-band cumulative update from the Microsoft Update Catalog, checks its SHA-1 and installs it (on Server 2016, the December servicing stack first if it's missing) | Yes |
-| [`Rotate-IISMachineKey.ps1`](Rotate-IISMachineKey.ps1) | `a.xon.ac/iiskeyrotate` | Reports machine keys and connection-string passwords. Rotates the keys only after you confirm. | Only if you confirm |
-| [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1) | | N-able launcher: runs the wrapper with no server restart and automatic key rotation | Through the wrapper |
+| Script | What it does | Changes the server? |
+|---|---|---|
+| [`Secure-IISServer.ps1`](Secure-IISServer.ps1) | Wrapper: runs the steps below in order | Through the scripts below |
+| [`Verify-CVE-2026-142748.ps1`](Verify-CVE-2026-142748.ps1) | NemesIIS check: compares .NET Framework file versions on disk with the fixed builds | No |
+| [`Remediate-CVE-2026-142748.ps1`](Remediate-CVE-2026-142748.ps1) | NemesIIS fix: downloads the right .NET MSUs from the Microsoft Update Catalog, checks their SHA-1 and installs them | Yes |
+| [`Verify-CVE-2026-145705.ps1`](Verify-CVE-2026-145705.ps1) | IIS2Bleed check: compares the OS build with the fixed build. Also reports whether IIS is installed, the HTTP/2 and HTTP/3 settings, and any explicit `machineKey` (values are never printed). | No |
+| [`Remediate-CVE-2026-145705.ps1`](Remediate-CVE-2026-145705.ps1) | IIS2Bleed fix: downloads the December cumulative update from the Microsoft Update Catalog, checks its SHA-1 and installs it | Yes |
+| [`Verify-CVE-2026-105519.ps1`](Verify-CVE-2026-105519.ps1) | CVE-2026-105519 check: compares the OS build with the fixed build. Also lists the `web.config` files that turn on Forms authentication or set access rules (paths only). | No |
+| [`Remediate-CVE-2026-105519.ps1`](Remediate-CVE-2026-105519.ps1) | CVE-2026-105519 fix: downloads the December 10 out-of-band cumulative update from the Microsoft Update Catalog, checks its SHA-1 and installs it (on Server 2016, the December servicing stack first if it's missing) | Yes |
+| [`Rotate-IISMachineKey.ps1`](Rotate-IISMachineKey.ps1) | Reports machine keys and connection-string passwords. Rotates the keys only after you confirm. | Only if you confirm |
+| [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1) | N-able launcher: runs the wrapper with no server restart and automatic key rotation | Through the wrapper |
 
 To run one script on its own, swap in its file name:
 
 ```powershell
-irm https://raw.githubusercontent.com/axoncs/IIS2heal/refs/heads/main/Verify-CVE-2026-145705.ps1 | iex
+irm https://raw.githubusercontent.com/Evta2/IIS2heal/refs/heads/main/Verify-CVE-2026-145705.ps1 | iex
 ```
 
 ### Fixed builds
@@ -163,7 +159,7 @@ Patching closes the hole. It doesn't remove an attacker who already got in. If y
 
 ## Security
 
-These scripts run as administrator or SYSTEM, and the wrapper downloads the other scripts from the `main` branch each time it runs. Anyone who can change this repository can run code on every server that runs it. Read the scripts before you run them, and keep write access to the repository and the short links limited.
+These scripts run as administrator or SYSTEM, and the wrapper downloads the other scripts from the `main` branch each time it runs. Anyone who can change this repository can run code on every server that runs it. Read the scripts before you run them, and keep write access to the repository limited. Everything downloads from this fork (`Evta2/IIS2heal`), not the original `axoncs` repository or its `a.xon.ac` short links.
 
 ## License
 
