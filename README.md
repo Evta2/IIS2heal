@@ -38,6 +38,7 @@ The wrapper downloads the other scripts from this repository each time it runs. 
 | [`Remediate-CVE-2026-105519.ps1`](Remediate-CVE-2026-105519.ps1) | CVE-2026-105519 fix: downloads the December 10 out-of-band cumulative update from the Microsoft Update Catalog, checks its SHA-1 and installs it (on Server 2016, the December servicing stack first if it's missing) | Yes |
 | [`Rotate-IISMachineKey.ps1`](Rotate-IISMachineKey.ps1) | Reports machine keys and connection-string passwords. Rotates the keys only after you confirm. | Only if you confirm |
 | [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1) | N-able launcher: runs the wrapper with no server restart and automatic key rotation | Through the wrapper |
+| [`Find-IISCompromise.ps1`](Find-IISCompromise.ps1) | IOC hunt: looks for signs the server was already attacked or compromised. Standalone, the wrapper doesn't run it. See [Checking for compromise](#checking-for-compromise). | No |
 
 To run one script on its own, swap in its file name:
 
@@ -149,6 +150,29 @@ It never prints key values. It doesn't change connection-string passwords, which
 ## What this doesn't do
 
 Patching closes the hole. It doesn't remove an attacker who already got in. If your EDR saw commands run through IIS on a server, treat that server as compromised: keep it isolated, restore it from a known-good backup or rebuild it, patch it before it goes back on the network, then rotate keys and credentials. Follow your EDR vendor's guidance before you release it.
+
+## Checking for compromise
+
+Patching closes the hole. It doesn't tell you whether someone came through it first. `Find-IISCompromise.ps1` hunts for that, on its own and separate from the wrapper, so you can run it across servers whatever their patch state. It changes nothing.
+
+```powershell
+irm https://raw.githubusercontent.com/Evta2/IIS2heal/refs/heads/main/Find-IISCompromise.ps1 | iex
+```
+
+It checks files (known paths, names and SHA-256 hashes, `_vti_<6 hex>.aspx` web shells, anything server-side in `aspnet_client`, web-root files changed recently), local accounts named `svc_iis<6 hex>`, Run keys, scheduled tasks, services, WMI consumers, IIS native modules, children of `w3wp.exe`, live connections and the DNS cache, the relevant event logs (ASP.NET 1309/1316, BugCheck 0x3B/0x12E, Security 4720/4732/4688, Sysmon, PowerShell 4104, Defender), and the IIS and HTTPERR logs for exploit request patterns.
+
+The indicators come from Bitdefender's and Huntress's published IOC files, Arctic Wolf and Rapid7 (source addresses) and the lab-observed request patterns from the public proofs of concept. Sources are listed in the script header. The attackers rotate infrastructure, so update the lists at the top of the script as vendors publish more.
+
+| Result | Exit code | Meaning |
+|---|---|---|
+| `NO_IOCS_FOUND` | 0 | Nothing matched. Not proof of a clean server. |
+| `IOCS_FOUND` | 1 | A published indicator matched. Isolate the server and follow [What this doesn't do](#what-this-doesnt-do). |
+| `ERROR` | 4 | Couldn't run, usually because it isn't elevated. |
+| `REVIEW` | 5 | Exploit attempts or unusual items. Usually scanning, but check each against your EDR. |
+
+By default it looks back to 2026-11-25, because the same loader hit SQL Servers from 2026-11-30. Set `$env:Since = '2026-12-01'` first to change that, or `$env:SkipLogs = 'true'` to skip the IIS log search on a very busy server. `ResultUDF` works as it does for the other scripts.
+
+It can't see everything. The in-memory module that steals machine keys leaves nothing on disk, and CVE-2026-105519 has no published request pattern yet. Check your EDR for `w3wp.exe` starting `cmd.exe` or `powershell.exe` from 2026-12-08 onwards whatever this script says. The IIS log doesn't record the `Range` header by default, so the IIS2Bleed check only catches the short-name probing that comes before it.
 
 ## Requirements
 
