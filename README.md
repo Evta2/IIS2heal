@@ -41,6 +41,7 @@ The wrapper downloads the other scripts from this repository each time it runs. 
 | [`Verify-CVE-2026-105519.ps1`](Verify-CVE-2026-105519.ps1) | `a.xon.ac/check2026105519` | CVE-2026-105519 check: compares the OS build with the fixed build. Also lists the `web.config` files that turn on Forms authentication or set access rules (paths only). | No |
 | [`Remediate-CVE-2026-105519.ps1`](Remediate-CVE-2026-105519.ps1) | `a.xon.ac/fix2026105519` | CVE-2026-105519 fix: downloads the December 10 out-of-band cumulative update from the Microsoft Update Catalog, checks its SHA-1 and installs it (on Server 2016, the December servicing stack first if it's missing) | Yes |
 | [`Rotate-IISMachineKey.ps1`](Rotate-IISMachineKey.ps1) | `a.xon.ac/iiskeyrotate` | Reports machine keys and connection-string passwords. Rotates the keys only after you confirm. | Only if you confirm |
+| [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1) | | N-able launcher: runs the wrapper with no server restart and automatic key rotation | Through the wrapper |
 
 To run one script on its own, swap in its file name:
 
@@ -102,6 +103,31 @@ The `.cpt` holds its own copy of the wrapper, so it's exported again whenever `S
 With `ResultUDF` set, the UDF starts with the result word, so a device filter on that UDF (for example, starts with `WAITING_FOR_REBOOT`) lists the servers still waiting for a restart.
 
 Run the job again after each restart. To check servers without changing anything, run `Verify-CVE-2026-105519.ps1` with `ResultUDF` set: the UDF then shows the patch status, whether IIS is installed, and how many `web.config` files use Forms authentication or access rules.
+
+## Running from N-able
+
+Use [`nable/Invoke-IIS2heal.ps1`](nable/Invoke-IIS2heal.ps1). It downloads the wrapper and runs it with restarts turned off and key rotation turned on. It has no option to restart the server, so nobody can switch that on by accident.
+
+1. Add the script to N-central's Script/Software Repository, or N-sight RMM's Script Manager, as a PowerShell script.
+2. Schedule it as a recurring task (nightly works) on your IIS servers, running as the agent's default account (SYSTEM), with a timeout of at least **120 minutes**.
+3. Leave the command line parameters empty for the defaults, or pass any of these:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `-Apply` | `true` / `false` | `true`: rotate without asking. `false` reports only. |
+| `-KeyMode` | `Remove` / `Replace` | `Remove` |
+| `-Force` | `true` | Rotate again, or rotate on Server 2016/23H2. Don't leave it on in a recurring task, or it rotates every run. |
+
+What a server goes through:
+
+1. The first run installs the missing updates and ends `WAITING_FOR_REBOOT` (exit 2), which N-able shows as failed.
+2. The server restarts in your normal patch window, or someone restarts it.
+3. The next run finds every fix in effect and rotates the keys. IIS stops and starts for a few seconds, and everyone signed in to the sites is signed out. The result is `COMPLETE`.
+4. Later runs end `COMPLETE` without changing anything. The rotation records that it ran, so it doesn't happen twice.
+
+Schedule the task out of hours. Step 3 bounces IIS on whichever run comes first after the restart.
+
+The exit codes are the wrapper's (see [Results](#results)), and the last `RESULT` line is also written to `HKLM\SOFTWARE\Axon\IIS2heal` (`LastResult`, `LastExitCode`, `LastRun`), so you can read it with a custom service or a registry query instead of opening each task's output.
 
 ## Machine key rotation
 
